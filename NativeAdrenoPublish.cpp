@@ -165,11 +165,11 @@ volatile uint32_t native_adreno_recover_log[8][12];volatile uint32_t native_adre
 /* checkCpSwitch's step results: createVm, probeBuffer, submit, waitAll, readTtbr0 (each 0 when it passed, ffffffff when not reached). */
 volatile uint32_t native_adreno_cp_check[6]={0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu};}
 /* Table switching (NativeAdrenoSubmit): 2 the CP switches in the ring (the default once the board opened the CP's SMMU aperture), 1 the
- * CPU writes TTBR0 with the GPU idle. sheng-gpu-ttbr=1 or 2 forces one. */
+ * CPU writes TTBR0 with the GPU idle. gpu-ttbr=1 or 2 forces one. */
 static unsigned tableMode()
 {
     unsigned mode=native_adreno_cp_aperture[0] && !(native_adreno_cp_aperture[0]>>31) && !native_adreno_cp_aperture[1]?2:1;
-    PE_parse_boot_argn("sheng-gpu-ttbr",&mode,sizeof mode);
+    PE_parse_boot_argn("gpu-ttbr",&mode,sizeof mode);
     return mode==2?2:1;
 }
 
@@ -224,12 +224,12 @@ static void nativeAdrenoHangcheck(void *,wait_result_t)
         bool hung=false;
         if(g.submit && !g.submit->hangCheck(&hung) && hung) {
             native_adreno_recovery[0]=native_adreno_recovery[0]+1;
-            /* sheng-gpu-norestart=1 counts hangs and does not restart: the recovery loop replays the same
+            /* alioth-gpu-norestart=1 counts hangs and does not restart: the recovery loop replays the same
              * submission that hung the ring, so it runs once per 500 ms check and buries the original
              * reading (fix51: hangs 169, restarts 169, fence climbing 173..175 in 176 s). With it off, one
              * hang is one hang and the submission that caused it stays visible. */
             static unsigned noRestart;
-            if (!noRestart) PE_parse_boot_argn("sheng-gpu-norestart", &noRestart, sizeof noRestart);
+            if (!noRestart) PE_parse_boot_argn("alioth-gpu-norestart", &noRestart, sizeof noRestart);
             if(g.restart && !noRestart) {
                 uint32_t fault[4]={};
                 if(g.context && !g.context->endFault(fault) && fault[0]) {
@@ -354,9 +354,9 @@ bool AGXDeviceUserClient::mount(bool kernel)
     /* The desktop has only ever come up in boots where the client open failed: on 2026-11-05 ok1 and hh19312 both read
      * SpringBoard no-device and the compositor fell back to software, while every boot that handed out a device stayed on the
      * boot frame (nn20481, nn20532, nn20583). That state is otherwise a side effect of a poisoned submit, i.e. luck. This switch
-     * asks for it: sheng-gpu-clients=<n> lets the first n clients in and refuses the rest. Absent, everything is let in. */
+     * asks for it: alioth-gpu-clients=<n> lets the first n clients in and refuses the rest. Absent, everything is let in. */
     static int allowFirst=-1;
-    if(allowFirst<0) {int v=1000000;PE_parse_boot_argn("sheng-gpu-clients",&v,sizeof v);allowFirst=v;}
+    if(allowFirst<0) {int v=1000000;PE_parse_boot_argn("alioth-gpu-clients",&v,sizeof v);allowFirst=v;}
     static int mounted=0;
     if(!kernel && mounted>=allowFirst) {
         native_adreno_mount_fail[0]=3;native_adreno_mount_fail[1]=uint32_t(kIOReturnBadArgument);
@@ -1087,13 +1087,13 @@ extern "C" IOReturn native_adreno_new_user_client(IOService *provider,task_t own
     }
     shiftName(native_adreno_metal_diag.opener);
     /* A kernel connection (the board's self test) is not a client and must not be refused: type 0 is the kernel's. */
-    /* sheng-gpu-no-clients=1 refuses every user connection. The self test needs a quiet GPU: while a client
+    /* alioth-gpu-no-clients=1 refuses every user connection. The self test needs a quiet GPU: while a client
      * submits, its jobs sit in the same ring and its close rewrites the table, so a self-test round can fail
      * for reasons that have nothing to do with the test (fix41..fix53 read -1 -1 on rounds that also had
      * uc 16/19). Refused connections are counted so a round still says whether anyone asked. */
     {
         static unsigned noClients;
-        if(!noClients)PE_parse_boot_argn("sheng-gpu-no-clients",&noClients,sizeof noClients);
+        if(!noClients)PE_parse_boot_argn("alioth-gpu-no-clients",&noClients,sizeof noClients);
         if(noClients && owningTask!=kernel_task) {native_adreno_metal_diag.bad=native_adreno_metal_diag.bad+1;return kIOReturnNotPermitted;}
     }
     AGXDeviceUserClient *connection=new AGXDeviceUserClient;
@@ -1158,7 +1158,7 @@ extern "C" IOReturn native_adreno_new_user_client(IOService *provider,task_t own
         connection->setProperty("NativeSandboxGrant",kOSBooleanTrue);
         native_adreno_metal_diag.grants=native_adreno_metal_diag.grants+1;
     }
-    /* limit (boot-arg sheng-gpu-metal-opens, default 0 = none) caps the connections granted to each process name. No cap by default: a
+    /* limit (boot-arg gpu-metal-opens, default 0 = none) caps the connections granted to each process name. No cap by default: a
      * client that crashed and restarts (iconservicesagent, i-39b429634) must get the GPU again, or it is left without one for the boot. */
     const unsigned cap=limit;
     IOLockLock(g.lock);

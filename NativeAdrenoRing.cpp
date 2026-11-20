@@ -498,9 +498,9 @@ IOReturn NativeAdrenoRing::program()
      * the CP writes the RPTR shadow at CP_RB_RPTR_ADDR, and readRptr() above reads exactly that shadow (fence_[0]).
      * Setting the bit stops the CP writing it, so the shadow stays 0, the ring always looks full, and every submission after
      * the first returns kIOReturnBusy -- which is what fix122 measured: [gpu wptr] writes=6, CP_RB_RPTR stuck at 0x68,
-     * [swap queue] no-request=131. This used to default to 1; pipa-gpu-no-update=1 restores that for comparison. */
+     * [swap queue] no-request=131. This used to default to 1; alioth-gpu-no-update=1 restores that for comparison. */
     unsigned noUpdate = 0;
-    PE_parse_boot_argn("pipa-gpu-no-update", &noUpdate, sizeof noUpdate);
+    PE_parse_boot_argn("alioth-gpu-no-update", &noUpdate, sizeof noUpdate);
     const uint32_t control=control_?control_:(uint32_t)(ilog2(ring_bytes_/8)&0x3f)|(ilog2(RingBlockBytes/8)<<8)|
         (generation_==6 && noUpdate?RingNoUpdate:0);
     const uint32_t base_lo=(uint32_t)ring_iova_,base_hi=(uint32_t)(ring_iova_>>32);
